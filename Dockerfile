@@ -210,6 +210,28 @@ RUN set -eux; \
 COPY --from=tools /out/ /usr/local/bin/
 COPY --from=tools /opt/sqlmap /opt/sqlmap
 COPY --from=tools /opt/nuclei-templates /opt/nuclei-templates
+# Local detection templates not yet in the pinned nuclei-templates tag above.
+# Each file is copied into the baked set only if the set does not already contain
+# it, so this stays correct (and a no-op) once upstream ships the template in a
+# later tag — at which point the vendored copy can be deleted. The SHA-256 is
+# asserted at build time so a drifted or tampered file fails the build.
+# CVE-2026-142748 (NemesIIS): detection-only reflected-marker template from
+# projectdiscovery/nuclei-templates main (blob bfbd00a6c6a68887f46150a50a201d851ddefec8);
+# it postdates the v10.5.1 pin, hence vendored here. No command execution.
+COPY nuclei-templates-extra/ /opt/nuclei-templates-extra/
+RUN set -eux; \
+    want=08f50d79ce11dc3aeb059d59608d2dda2a7d9f0e5132ef883fb587da0a537edb; \
+    got="$(sha256sum /opt/nuclei-templates-extra/http/cves/2026/CVE-2026-142748.yaml | cut -d' ' -f1)"; \
+    if [ "$got" != "$want" ]; then echo "extra template checksum mismatch: want $want got $got" >&2; exit 1; fi; \
+    dest=/opt/nuclei-templates/http/cves/2026/CVE-2026-142748.yaml; \
+    mkdir -p "$(dirname "$dest")"; \
+    if [ -e "$dest" ]; then \
+      echo "nuclei-templates already ships CVE-2026-142748; vendored copy not needed"; \
+    else \
+      cp /opt/nuclei-templates-extra/http/cves/2026/CVE-2026-142748.yaml "$dest"; \
+      echo "vendored CVE-2026-142748 detection template into baked set"; \
+    fi; \
+    rm -rf /opt/nuclei-templates-extra
 # Bundled ffuf wordlists (curated, offline-first): the agent gets a working
 # -w path with no download at runtime, which would fail under an egress
 # allowlist. Same files as ./wordlists/ in the checkout and release zips.
